@@ -4,6 +4,11 @@
 
 **Scout Ant** is a 4-color, look-ahead cellular automaton (`Post-Move LRFU`) that generates an endlessly expanding, non-periodic fractal structure from a single starting cell.
 
+**[▶ Launch Live Simulation](https://gioyous-it.github.io/scout-ant/)**
+
+![Scout Ant 512x512 Fractal Preview](preview.png)
+
+
 Unlike standard Langton's Ant or classic Turmites—which read a cell's color *before* moving—Scout Ant **shifts the current cell's color first, steps forward, and turns based on the destination cell's color**.
 
 ---
