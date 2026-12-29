@@ -2,90 +2,143 @@
 
 ![Scout Ant Icon](icon.svg) Scout Ant
 
-**Scout Ant** is a four-color, look-ahead cellular automaton (`Post-Move LRFU`) that generates an endlessly expanding, non-periodic fractal structure from a single starting cell.
+**Scout Ant** is a 4-color, look-ahead cellular automaton (`Post-Move LRFU`) that generates an endlessly expanding, non-periodic fractal structure from a single starting cell.
 
 **[▶ Launch Live Simulation](https://gioyous-it.github.io/scout-ant/)**
 
 ![Scout Ant 512x512 Fractal Preview](preview.png)
 
-Scout Ant is available in four implementations:
-
-- **Web:** HTML and JavaScript.
-- **Python:** Python, Pygame and NumPy.
-- **C++:** Native SDL2 application.
-- **Rust:** Native SDL2 application.
-
-All implementations follow the same underlying Scout Ant algorithm.
-
-Unlike standard Langton's Ant or classic Turmites—which read a cell's color *before* moving—Scout Ant **changes the current cell's color first, moves forward, and decides how to turn based on the destination cell's color**.
+Unlike standard Langton's Ant or classic Turmites—which read a cell's color *before* moving—Scout Ant **shifts the current cell's color first, steps forward, and turns based on the destination cell's color**.
 
 ---
 
 ## How It Works
 
-### 1. Grid and Initial State
+### 1. Grid & Initial State
 
-- **Grid:** An unbounded 2D grid of square cells, initially filled entirely with Red (`0`).
-- **Color cycle:** Each cell cycles through four states:
-
+- **Grid:** An unbounded 2D grid of square cells, initially filled entirely with **Red (`0`)**.
+- **Color Cycle:** Each cell cycles through four states:
   `0: Red` → `1: Yellow` → `2: Green` → `3: Blue` → `0: Red`
+- **Ant:** A single agent placed at the center of the grid facing **Up** (`0°`).
 
-- **Ant:** A single agent starts at the center of the grid, facing Up.
+### 2. Step Execution Loop
 
-### 2. Step Execution
+On every discrete step, execute these three operations in exact order:
 
-Every simulation step executes these operations in this exact order:
+1. **Shift:** Increment the color of the cell the ant is currently standing on by `+1`, wrapping Blue back to Red.
+2. **Step:** Move forward one cell in the ant's current facing direction.
+3. **Scout & Turn:** Read the color of the new cell the ant just landed on and update its facing direction:
 
-1. **Shift:** Increment the color of the cell the ant is currently standing on by `1`, wrapping Blue back to Red.
-2. **Move:** Move forward by one cell in the current direction.
-3. **Scout and turn:** Read the color of the destination cell and update the ant's direction:
+   - **Red (`0`):** Turn Left (`-90°`).
+   - **Yellow (`1`):** Turn Right (`+90°`).
+   - **Green (`2`):** Continue Forward (`0°`).
+   - **Blue (`3`):** Turn Back (`180°`).
 
-| Destination color | Action |
-|---|---|
-| Red (`0`) | Turn left (`-90°`) |
-| Yellow (`1`) | Turn right (`+90°`) |
-| Green (`2`) | Continue forward (`0°`) |
-| Blue (`3`) | Turn around (`180°`) |
+### 3. Rendering
 
-### 3. Expanding Grid
-
-The grid expands dynamically when the ant approaches its boundaries.
-
-The expansion preserves the existing cells and the ant's position, allowing the simulation to continue without a fixed world boundary.
-
-### 4. Viewport
-
-The visible area follows the explored region.
-
-The viewport scales with the largest dimension of the visited bounding box, using a factor of approximately `1.25`. Rendering implementations can sample the grid to display large regions efficiently.
+Implementations dynamically expand their grids as needed and adjust the viewport to keep the growing structure visible.
 
 ---
 
 ## Implementations
 
-### Web — HTML and JavaScript
+Scout Ant has four implementations:
 
-Files:
-- `ant.html` — complete browser implementation.
-- `index.html` — redirects to `ant.html`.
+| Implementation | File | Technology |
+|---|---|---|
+| Web | `ant.html` | HTML, CSS, JavaScript |
+| Python | `ant.py` | Python, Pygame, NumPy |
+| C++ | `scout_ant.cpp` | C++, SDL2 |
+| Rust | `scout_ant.rs` | Rust, SDL2 |
 
-No installation or compilation is required.
+The implementations share the same underlying automaton rules, while using their respective rendering and runtime systems.
 
-Open `index.html` in a modern browser, or use the hosted simulation:
+---
+
+## Running
+
+### Web
+
+Open `ant.html` in a modern browser, or visit the live simulation:
 
 **[Launch Scout Ant](https://gioyous-it.github.io/scout-ant/)**
 
-### Python — Pygame and NumPy
+The repository's `index.html` redirects to `ant.html`, making it suitable for GitHub Pages.
 
-File:
-- `ant.py`
+### Python
 
-Requirements:
-- Python 3
-- Pygame
-- NumPy
-
-Install dependencies:
+Requires Python 3, Pygame, and NumPy.
 
 ```bash
-python -m pip install pygame numpy
+pip install pygame numpy
+python ant.py
+```
+
+### C++
+
+Requires a C++17 compiler and SDL2 development libraries.
+
+On Ubuntu or Debian:
+
+```bash
+sudo apt install build-essential libsdl2-dev pkg-config
+```
+
+Compile and run:
+
+```bash
+g++ -std=c++17 -O3 -Wall -Wextra scout_ant.cpp -o scout-ant $(sdl2-config --cflags --libs)
+./scout-ant
+```
+
+### Rust
+
+Requires Rust and Cargo, plus SDL2 development libraries.
+
+On Ubuntu or Debian:
+
+```bash
+sudo apt install libsdl2-dev pkg-config
+```
+
+Build and run:
+
+```bash
+cargo run --release
+```
+
+The Rust implementation uses the repository's `Cargo.toml` manifest.
+
+---
+
+## Controls
+
+Controls may differ slightly between implementations.
+
+The interactive implementations provide controls for simulation speed, pausing, stepping, resetting, saving snapshots, and fullscreen mode where supported.
+
+---
+
+## Project Structure
+
+```text
+scout-ant/
+├── README.md
+├── LICENSE
+├── Cargo.toml
+├── ant.html
+├── ant.py
+├── scout_ant.cpp
+├── scout_ant.rs
+├── index.html
+├── icon.svg
+└── preview.png
+```
+
+---
+
+## License — CC0 1.0 Universal
+
+This project is dedicated to the public domain under **CC0 1.0 Universal**.
+
+You are free to copy, modify, recreate, distribute, and sell this algorithm, source code, and generated outputs for any purpose, commercial or non-commercial, without asking permission or providing attribution.
