@@ -2,6 +2,12 @@
 
 ![Scout Ant Icon](icon.svg) Scout Ant
 
+[![Build](https://github.com/gioyous-it/scout-ant/actions/workflows/ci.yml/badge.svg)](https://github.com/gioyous-it/scout-ant/actions/workflows/ci.yml)
+![Stars](https://img.shields.io/github/stars/gioyous-it/scout-ant?style=flat)
+![License](https://img.shields.io/github/license/gioyous-it/scout-ant?style=flat)
+![Last Commit](https://img.shields.io/github/last-commit/gioyous-it/scout-ant?style=flat)
+![Repo Size](https://img.shields.io/github/repo-size/gioyous-it/scout-ant?style=flat)
+
 **Scout Ant** is a 4-color, look-ahead cellular automaton (`Post-Move LRFU`) that generates an endlessly expanding, non-periodic fractal structure from a single starting cell.
 
 **[▶ Launch Live Simulation](https://gioyous-it.github.io/scout-ant/)**
