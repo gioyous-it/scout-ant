@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Scout Ant</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body { width: 100%; min-height: 100%; }
+  body {
+    min-height: 100dvh;
+    padding: 8px;
+    overflow: hidden;
+    background: #101014;
+    color: #fff;
+    font-family: system-ui, -apple-system, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+  }
+  #hud {
+    width: min(94vw, calc(100dvh - 120px));
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    color: #ddd;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    padding: 2px;
+  }
+  #canvas {
+    display: block;
+    width: min(94vw, calc(100dvh - 120px));
+    height: min(94vw, calc(100dvh - 120px));
+    background: #f00;
+    image-rendering: pixelated;
+    border-radius: 4px;
+    touch-action: none;
+  }
+  #controls {
+    width: min(94vw, calc(100dvh - 120px));
+    display: grid;
+    grid-template-columns: 1.15fr 1.05fr .65fr .8fr .8fr .55fr .55fr 1fr;
+    gap: 5px;
+  }
+  button {
+    min-width: 0;
+    height: 48px;
+    border: 0;
+    border-radius: 8px;
+    color: #fff;
+    background: #41414b;
+    font-weight: 700;
+    font-size: clamp(10px, 2.5vw, 13px);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  button:active { filter: brightness(1.2); }
+  button:disabled { opacity: .55; cursor: default; }
+  #btn-reset { background: #962d2d; }
+  #btn-save { background: #2d64a5; }
+
+  body.fullscreen-mode { display: block; padding: 0; }
+  body.fullscreen-mode #canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+  }
+  body.fullscreen-mode #hud {
+    position: fixed;
+    z-index: 2;
+    top: max(6px, env(safe-area-inset-top));
+    left: 8px;
+    width: calc(100vw - 16px);
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: rgb(16 16 20 / 72%);
+    backdrop-filter: blur(5px);
+  }
+  body.fullscreen-mode #controls {
+    position: fixed;
+    z-index: 2;
+    left: 0;
+    bottom: 0;
+    width: 100vw;
+    padding: 8px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    background: rgb(16 16 20 / 82%);
+    grid-template-columns: 1.15fr 1.05fr .65fr .8fr .8fr .55fr .55fr 1fr;
+    gap: 5px;
+    backdrop-filter: blur(6px);
+  }
+  body.fullscreen-mode #controls button { height: clamp(40px, 7vh, 58px); }
+
+  @media (max-width: 520px) {
+    body { padding: 5px; gap: 5px; }
+    #controls { gap: 3px; }
+    button { height: 44px; }
+    body.fullscreen-mode #controls { gap: 3px; padding-left: 4px; padding-right: 4px; }
+    body.fullscreen-mode #controls button { font-size: 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="hud">
+  <span id="stat-steps">Steps: 0</span>
+  <span id="stat-speed">0 steps/s</span>
+  <span id="stat-puddle">1×1</span>
+</div>
+<canvas id="canvas" aria-label="Scout Ant simulation"></canvas>
+<div id="controls">
+  <button id="btn-e">E:AUTO</button>
+  <button id="btn-pause">PAUSE</button>
+  <button id="btn-step">+1</button>
+  <button id="btn-reset">RST</button>
+  <button id="btn-save">SAVE</button>
+  <button id="btn-down">−</button>
+  <button id="btn-up">+</button>
+  <button id="btn-fullscreen">FULL</button>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const INITIAL_SIZE = 256;
+  const INITIAL_SPEED = 50;
+  const MIN_ADAPTIVE_SPEED = 25;
+  const MAX_STEPS_PER_FRAME = 150000;
+  const TARGET_VISIBLE_CHANGE = 0.006;
+  const DX = [0, 1, 0, -1];
+  const DY = [-1, 0, 1, 0];
+
+  // Little-endian RGBA words for ImageData on the supported browser platforms.
+  const PALETTE32 = new Uint32Array([0xFF0000FF, 0xFF00FFFF, 0xFF00C800, 0xFFFF6400]);
+  const ANT32 = 0xFF000000;
+
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const hudSteps = document.getElementById("stat-steps");
+  const hudSpeed = document.getElementById("stat-speed");
+  const hudPuddle = document.getElementById("stat-puddle");
+  const btnE = document.getElementById("btn-e");
+  const btnPause = document.getElementById("btn-pause");
+  const btnStep = document.getElementById("btn-step");
+  const btnDown = document.getElementById("btn-down");
+  const btnUp = document.getElementById("btn-up");
+  const btnFullscreen = document.getElementById("btn-fullscreen");
+
+  let w, h, grid, antX, antY, antDir, minX, maxX, minY, maxY;
+  let totalSteps = 0;
+  let stepsPerFrame = INITIAL_SPEED;
+  let paused = false;
+  let adaptiveMode = true;
+  let visibleChangeEma = null;
+  let lastStatTime = performance.now();
+  let lastStatSteps = 0;
+  let actualSps = 0;
+
+  const offCanvas = document.createElement("canvas");
+  const offCtx = offCanvas.getContext("2d", { alpha: false });
+  let imgData = null;
+  let buf32 = null;
+
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function init() {
+    w = h = INITIAL_SIZE;
+    grid = new Uint8Array(w * h);
+    antX = antY = minX = maxX = minY = maxY = w >> 1;
+    antDir = 0;
+    totalSteps = 0;
+    stepsPerFrame = INITIAL_SPEED;
+    visibleChangeEma = null;
+    lastStatSteps = 0;
+    lastStatTime = performance.now();
+    syncUI();
+  }
+
+  function expandGrid() {
+    const nw = w * 2;
+    const nh = h * 2;
+    const ngrid = new Uint8Array(nw * nh);
+    const ox = w >> 1;
+    const oy = h >> 1;
+    for (let y = 0; y < h; y++) {
+      ngrid.set(grid.subarray(y * w, (y + 1) * w), (y + oy) * nw + ox);
+    }
+    grid = ngrid;
+    w = nw;
+    h = nh;
+    antX += ox;
+    antY += oy;
+    minX += ox;
+    maxX += ox;
+    minY += oy;
+    maxY += oy;
+  }
+
+  function advanceSteps(count) {
+    for (let i = 0; i < count; i++) {
+      if (antX <= 2 || antX >= w - 3 || antY <= 2 || antY >= h - 3) expandGrid();
+      const index = antY * w + antX;
+      grid[index] = (grid[index] + 1) & 3;
+      antX += DX[antDir];
+      antY += DY[antDir];
+
+      if (antX < minX) minX = antX;
+      else if (antX > maxX) maxX = antX;
+      if (antY < minY) minY = antY;
+      else if (antY > maxY) maxY = antY;
+
+      const color = grid[antY * w + antX];
+      if (color === 0) antDir = (antDir - 1) & 3;
+      else if (color === 1) antDir = (antDir + 1) & 3;
+      else if (color === 3) antDir = (antDir + 2) & 3;
+    }
+    totalSteps += count;
+  }
+
+  function getViewGeometry() {
+    const puddleW = Math.max(1, maxX - minX + 1);
+    const puddleH = Math.max(1, maxY - minY + 1);
+    const viewSize = Math.max(16, Math.floor(Math.max(puddleW, puddleH) * 1.25));
+    return {
+      puddleW,
+      puddleH,
+      viewSize,
+      x0: Math.floor((minX + maxX) / 2) - Math.floor(viewSize / 2),
+      y0: Math.floor((minY + maxY) / 2) - Math.floor(viewSize / 2)
+    };
+  }
+
+  function sampleVisible(width, height) {
+    const { viewSize, x0, y0 } = getViewGeometry();
+    const sample = new Uint8Array(width * height);
+    for (let sy = 0; sy < height; sy++) {
+      const gy = y0 + Math.floor(sy * viewSize / height);
+      if (gy < 0 || gy >= h) continue;
+      const row = gy * w;
+      const dst = sy * width;
+      for (let sx = 0; sx < width; sx++) {
+        const gx = x0 + Math.floor(sx * viewSize / width);
+        if (gx >= 0 && gx < w) sample[dst + sx] = grid[row + gx];
+      }
+    }
+    const antSX = Math.floor((antX - x0) * width / viewSize);
+    const antSY = Math.floor((antY - y0) * height / viewSize);
+    if (antSX >= 0 && antSX < width && antSY >= 0 && antSY < height) {
+      sample[antSY * width + antSX] = 4;
+    }
+    return sample;
+  }
+
+  function updateAdaptiveSpeed(changedFraction) {
+    visibleChangeEma = visibleChangeEma === null
+      ? changedFraction
+      : visibleChangeEma * 0.72 + changedFraction * 0.28;
+
+    let factor = 1;
+    if (visibleChangeEma < TARGET_VISIBLE_CHANGE * 0.70) {
+      const ratio = TARGET_VISIBLE_CHANGE / Math.max(visibleChangeEma, TARGET_VISIBLE_CHANGE * 0.08);
+      factor = clamp(Math.sqrt(ratio), 1, 1.30);
+    } else if (visibleChangeEma > TARGET_VISIBLE_CHANGE * 1.40) {
+      factor = clamp(Math.sqrt(TARGET_VISIBLE_CHANGE / visibleChangeEma), 0.72, 1);
+    }
+
+    stepsPerFrame = clamp(stepsPerFrame * factor, MIN_ADAPTIVE_SPEED, MAX_STEPS_PER_FRAME);
+  }
+
+  function syncUI() {
+    btnE.style.background = adaptiveMode ? "#2D8C4B" : "#41414B";
+    btnE.textContent = adaptiveMode ? "E:AUTO" : "E:MAN";
+    btnPause.style.background = paused ? "#B46E23" : "#41414B";
+    btnPause.textContent = paused ? "PLAY" : "PAUSE";
+    btnStep.style.background = paused ? "#7E46B8" : "#2D2D34";
+    btnStep.disabled = !paused;
+    btnDown.style.background = adaptiveMode ? "#2D2D34" : "#4B4B58";
+    btnUp.style.background = adaptiveMode ? "#2D2D34" : "#4B4B58";
+    btnDown.disabled = adaptiveMode;
+    btnUp.disabled = adaptiveMode;
+    btnFullscreen.textContent = document.fullscreenElement ? "EXIT FULL" : "FULL";
+  }
+
+  function resizeCanvasIfNeeded() {
+    const dpr = Math.min(1.25, window.devicePixelRatio || 1);
+    const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+      ctx.imageSmoothingEnabled = false;
+    }
+  }
+
+  function render() {
+    resizeCanvasIfNeeded();
+    const outW = canvas.width;
+    const outH = canvas.height;
+    const { puddleW, puddleH, viewSize, x0, y0 } = getViewGeometry();
+
+    if (offCanvas.width !== outW || offCanvas.height !== outH) {
+      offCanvas.width = outW;
+      offCanvas.height = outH;
+      imgData = offCtx.createImageData(outW, outH);
+      buf32 = new Uint32Array(imgData.data.buffer);
+    }
+
+    buf32.fill(PALETTE32[0]);
+    for (let py = 0; py < outH; py++) {
+      const gy = y0 + Math.floor(py * viewSize / outH);
+      if (gy < 0 || gy >= h) continue;
+      const row = gy * w;
+      const dst = py * outW;
+      for (let px = 0; px < outW; px++) {
+        const gx = x0 + Math.floor(px * viewSize / outW);
+        if (gx >= 0 && gx < w) buf32[dst + px] = PALETTE32[grid[row + gx]];
+      }
+    }
+
+    const antPX = Math.floor((antX - x0) * outW / viewSize);
+    const antPY = Math.floor((antY - y0) * outH / viewSize);
+    if (antPX >= 0 && antPX < outW && antPY >= 0 && antPY < outH) {
+      buf32[antPY * outW + antPX] = ANT32;
+    }
+
+    offCtx.putImageData(imgData, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, outW, outH);
+    ctx.drawImage(offCanvas, 0, 0);
+
+    const now = performance.now();
+    if (now - lastStatTime >= 500) {
+      actualSps = Math.round(((totalSteps - lastStatSteps) * 1000) / (now - lastStatTime));
+      lastStatSteps = totalSteps;
+      lastStatTime = now;
+    }
+    hudSteps.textContent = `Steps: ${totalSteps.toLocaleString()}`;
+    hudSpeed.textContent = `${actualSps.toLocaleString()} steps/s`;
+    hudPuddle.textContent = `${puddleW}×${puddleH}`;
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    } else {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+  }
+
+  function toggleAdaptive() {
+    adaptiveMode = !adaptiveMode;
+    visibleChangeEma = null;
+    syncUI();
+  }
+
+  function loop() {
+    if (!paused) {
+      let before = null;
+      let sampleW = 0;
+      let sampleH = 0;
+      if (adaptiveMode) {
+        // The sampling density follows the display size, so E mode scales with the screen.
+        sampleW = clamp(Math.round(canvas.clientWidth / 7), 64, 256);
+        sampleH = clamp(Math.round(canvas.clientHeight / 7), 64, 256);
+        before = sampleVisible(sampleW, sampleH);
+      }
+
+      const count = Math.max(1, Math.floor(stepsPerFrame));
+      advanceSteps(count);
+
+      if (adaptiveMode) {
+        const after = sampleVisible(sampleW, sampleH);
+        let changed = 0;
+        for (let i = 0; i < before.length; i++) {
+          if (before[i] !== after[i]) changed++;
+        }
+        updateAdaptiveSpeed(changed / before.length);
+      }
+    }
+
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  btnE.addEventListener("click", toggleAdaptive);
+  btnPause.addEventListener("click", () => {
+    paused = !paused;
+    syncUI();
+  });
+  btnStep.addEventListener("click", () => {
+    if (paused) {
+      advanceSteps(1);
+      visibleChangeEma = null;
+      render();
+    }
+  });
+  document.getElementById("btn-reset").addEventListener("click", init);
+  document.getElementById("btn-save").addEventListener("click", () => {
+    const link = document.createElement("a");
+    link.download = `scout_ant_step_${totalSteps}_${Date.now()}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  });
+  btnUp.addEventListener("click", () => {
+    if (!adaptiveMode) stepsPerFrame = clamp(stepsPerFrame * 2, 1, MAX_STEPS_PER_FRAME);
+  });
+  btnDown.addEventListener("click", () => {
+    if (!adaptiveMode) stepsPerFrame = clamp(stepsPerFrame / 2, 1, MAX_STEPS_PER_FRAME);
+  });
+  btnFullscreen.addEventListener("click", toggleFullscreen);
+
+  document.addEventListener("fullscreenchange", () => {
+    document.body.classList.toggle("fullscreen-mode", Boolean(document.fullscreenElement));
+    syncUI();
+    resizeCanvasIfNeeded();
+  });
+
+  window.addEventListener("resize", resizeCanvasIfNeeded);
+  window.addEventListener("keydown", (event) => {
+    if (event.code === "Space") {
+      event.preventDefault();
+      btnPause.click();
+    } else if ((event.key === "ArrowRight" || event.key === ".") && paused) {
+      btnStep.click();
+    } else if (event.key.toLowerCase() === "e") {
+      toggleAdaptive();
+    } else if (event.key.toLowerCase() === "r") {
+      init();
+    } else if (event.key.toLowerCase() === "s") {
+      document.getElementById("btn-save").click();
+    } else if (event.key === "F11") {
+      event.preventDefault();
+      toggleFullscreen();
+    } else if (event.key === "Escape" && document.fullscreenElement) {
+      document.exitFullscreen?.();
+    } else if (event.key === "ArrowUp" && !adaptiveMode) {
+      btnUp.click();
+    } else if (event.key === "ArrowDown" && !adaptiveMode) {
+      btnDown.click();
+    }
+  });
+
+  init();
+  syncUI();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
