@@ -43,7 +43,7 @@ jobs:
       - name: Prepare temporary Rust project
         run: |
           mkdir -p /tmp/scout-ant-rust/src
-          cp main.rs /tmp/scout-ant-rust/src/main.rs
+          cp scout_ant.rs /tmp/scout-ant-rust/src/main.rs
 
           cat > /tmp/scout-ant-rust/Cargo.toml <<'EOF'
           [package]
