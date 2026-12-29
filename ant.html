@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Scout Ant</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body {
+    background: #101014;
+    color: #fff;
+    font-family: system-ui, -apple-system, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100dvh;
+    padding: 8px;
+    overflow: hidden;
+  }
+  #hud {
+    width: 100%;
+    max-width: min(94vw, calc(100dvh - 115px));
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    color: #ccc;
+    padding: 4px 2px 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  canvas {
+    width: min(94vw, calc(100dvh - 115px));
+    height: min(94vw, calc(100dvh - 115px));
+    background: #ff0000;
+    image-rendering: pixelated;
+    border-radius: 4px;
+    display: block;
+  }
+  #controls {
+    width: 100%;
+    max-width: min(94vw, calc(100dvh - 115px));
+    display: grid;
+    grid-template-columns: 1.3fr 1.15fr 0.8fr 1.05fr 1fr 0.7fr 0.7fr;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  button {
+    height: 48px;
+    border: none;
+    border-radius: 8px;
+    color: #fff;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  button:active { filter: brightness(1.2); }
+</style>
+</head>
+<body>
+<div id="hud">
+  <span id="stat-steps">Steps: 0</span>
+  <span id="stat-speed">0.00M/s</span>
+  <span id="stat-puddle">1x1</span>
+</div>
+<canvas id="canvas"></canvas>
+<div id="controls">
+  <button id="btn-e">E:AUTO</button>
+  <button id="btn-pause">PAUSE</button>
+  <button id="btn-step">+1</button>
+  <button id="btn-reset" style="background:#962D2D">RST</button>
+  <button id="btn-save" style="background:#2D64A5">SAVE</button>
+  <button id="btn-down">-</button>
+  <button id="btn-up">+</button>
+</div>
+<script>
+(() => {
+  const INITIAL_SIZE = 256;
+  const INITIAL_SPEED = 50;
+  const MIN_ADAPTIVE_SPEED = 25;
+  const MAX_STEPS_PER_FRAME = 150000;
+  const DX = [0, 1, 0, -1];
+  const DY = [-1, 0, 1, 0];
+  // 32-bit ABGR colors for fast ImageData writes: Red, Yellow, Green, Blue
+  const PALETTE32 = new Uint32Array([0xFF0000FF, 0xFF00FFFF, 0xFF00C800, 0xFFFF6400]);
+  const ANT32 = 0xFF000000;
+
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d", { alpha: false });
+  const hudSteps = document.getElementById("stat-steps");
+  const hudSpeed = document.getElementById("stat-speed");
+  const hudPuddle = document.getElementById("stat-puddle");
+  const btnE = document.getElementById("btn-e");
+  const btnPause = document.getElementById("btn-pause");
+  const btnStep = document.getElementById("btn-step");
+  const btnDown = document.getElementById("btn-down");
+  const btnUp = document.getElementById("btn-up");
+
+  let w, h, grid, antX, antY, antDir, minX, maxX, minY, maxY;
+  let totalSteps, stepsPerFrame, prevSpanSum;
+  let paused = false, adaptiveMode = true;
+  let lastStatTime = performance.now(), lastStatSteps = 0, actualSps = 0;
+
+  function init() {
+    w = h = INITIAL_SIZE;
+    grid = new Uint8Array(w * h);
+    antX = antY = minX = maxX = minY = maxY = w >> 1;
+    antDir = 0;
+    totalSteps = 0;
+    stepsPerFrame = INITIAL_SPEED;
+    prevSpanSum = 2;
+    lastStatSteps = 0;
+    lastStatTime = performance.now();
+    syncUI();
+  }
+
+  function expandGrid() {
+    const nw = w * 2, nh = h * 2;
+    const ngrid = new Uint8Array(nw * nh);
+    const ox = w >> 1, oy = h >> 1;
+    for (let y = 0; y < h; y++) {
+      ngrid.set(grid.subarray(y * w, (y + 1) * w), (y + oy) * nw + ox);
+    }
+    grid = ngrid; w = nw; h = nh;
+    antX += ox; antY += oy;
+    minX += ox; maxX += ox;
+    minY += oy; maxY += oy;
+  }
+
+  function advanceSteps(count) {
+    for (let i = 0; i < count; i++) {
+      if (antX <= 2 || antX >= w - 3 || antY <= 2 || antY >= h - 3) expandGrid();
+      const idx = antY * w + antX;
+      grid[idx] = (grid[idx] + 1) & 3;
+      antX += DX[antDir];
+      antY += DY[antDir];
+      if (antX < minX) minX = antX; else if (antX > maxX) maxX = antX;
+      if (antY < minY) minY = antY; else if (antY > maxY) maxY = antY;
+      const c = grid[antY * w + antX];
+      if (c === 0) antDir = (antDir - 1) & 3;
+      else if (c === 1) antDir = (antDir + 1) & 3;
+      else if (c === 3) antDir = (antDir + 2) & 3;
+    }
+    totalSteps += count;
+  }
+
+  function syncUI() {
+    btnE.style.background = adaptiveMode ? "#2D8C4B" : "#41414B";
+    btnE.textContent = adaptiveMode ? "E:AUTO" : "E:MAN";
+    btnPause.style.background = paused ? "#B46E23" : "#41414B";
+    btnPause.textContent = paused ? "PLAY" : "PAUSE";
+    btnStep.style.background = paused ? "#7E46B8" : "#2D2D34";
+    btnDown.style.background = adaptiveMode ? "#2D2D34" : "#4B4B58";
+    btnUp.style.background = adaptiveMode ? "#2D2D34" : "#4B4B58";
+  }
+
+  let offCanvas = document.createElement("canvas");
+  let offCtx = offCanvas.getContext("2d", { alpha: false });
+  let imgData, buf32;
+
+  function render() {
+    const winSize = Math.max(200, Math.floor(canvas.clientWidth * (window.devicePixelRatio || 1)));
+    if (canvas.width !== winSize || canvas.height !== winSize) {
+      canvas.width = canvas.height = winSize;
+      ctx.imageSmoothingEnabled = false;
+    }
+    const pw = Math.max(1, maxX - minX + 1);
+    const ph = Math.max(1, maxY - minY + 1);
+    const viewSize = Math.max(16, Math.floor(Math.max(pw, ph) * 1.25));
+    const x0 = ((minX + maxX) >> 1) - (viewSize >> 1);
+    const y0 = ((minY + maxY) >> 1) - (viewSize >> 1);
+    const stride = Math.max(1, Math.floor(viewSize / winSize));
+    const sSize = Math.max(1, Math.floor(viewSize / stride));
+
+    if (offCanvas.width !== sSize) {
+      offCanvas.width = offCanvas.height = sSize;
+      imgData = offCtx.createImageData(sSize, sSize);
+      buf32 = new Uint32Array(imgData.data.buffer);
+    }
+    buf32.fill(PALETTE32[0]);
+
+    for (let dy = 0; dy < sSize; dy++) {
+      const gy = y0 + dy * stride;
+      if (gy < 0 || gy >= h) continue;
+      const rowOff = gy * w;
+      const dstOff = dy * sSize;
+      for (let dx = 0; dx < sSize; dx++) {
+        const gx = x0 + dx * stride;
+        if (gx >= 0 && gx < w) buf32[dstOff + dx] = PALETTE32[grid[rowOff + gx]];
+      }
+    }
+    const ax = Math.floor((antX - x0) / stride);
+    const ay = Math.floor((antY - y0) / stride);
+    if (ax >= 0 && ax < sSize && ay >= 0 && ay < sSize) buf32[ay * sSize + ax] = ANT32;
+
+    offCtx.putImageData(imgData, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(offCanvas, 0, 0, winSize, winSize);
+
+    const now = performance.now();
+    if (now - lastStatTime >= 500) {
+      actualSps = Math.round(((totalSteps - lastStatSteps) * 1000) / (now - lastStatTime));
+      lastStatSteps = totalSteps;
+      lastStatTime = now;
+    }
+    hudSteps.textContent = `Steps: ${totalSteps.toLocaleString()}`;
+    hudSpeed.textContent = `${(actualSps / 1e6).toFixed(2)}M/s`;
+    hudPuddle.textContent = `${pw}x${ph}`;
+  }
+
+  function loop() {
+    if (!paused) {
+      const count = Math.floor(stepsPerFrame);
+      advanceSteps(count);
+      const currSpan = (maxX - minX + 1) + (maxY - minY + 1);
+      const growth = currSpan - prevSpanSum;
+      prevSpanSum = currSpan;
+      if (adaptiveMode) {
+        if (growth === 0) stepsPerFrame = Math.min(stepsPerFrame * 1.18 + 25, MAX_STEPS_PER_FRAME);
+        else stepsPerFrame = Math.max(MIN_ADAPTIVE_SPEED, stepsPerFrame / (1 + growth * 0.65));
+      }
+    }
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  btnE.onclick = () => { adaptiveMode = !adaptiveMode; syncUI(); };
+  btnPause.onclick = () => { paused = !paused; syncUI(); };
+  btnStep.onclick = () => { if (paused) { advanceSteps(1); prevSpanSum = (maxX - minX + 1) + (maxY - minY + 1); } };
+  document.getElementById("btn-reset").onclick = init;
+  document.getElementById("btn-save").onclick = () => {
+    const a = document.createElement("a");
+    a.download = `scout_ant_step_${totalSteps}_${Date.now()}.png`;
+    a.href = canvas.toDataURL("image/png");
+    a.click();
+  };
+  btnUp.onclick = () => { if (!adaptiveMode) stepsPerFrame = Math.min(stepsPerFrame * 2, MAX_STEPS_PER_FRAME); };
+  btnDown.onclick = () => { if (!adaptiveMode) stepsPerFrame = Math.max(1, stepsPerFrame / 2); };
+
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space") { e.preventDefault(); btnPause.click(); }
+    else if ((e.key === "ArrowRight" || e.key === ".") && paused) btnStep.click();
+    else if (e.key.toLowerCase() === "e") btnE.click();
+    else if (e.key.toLowerCase() === "r") init();
+    else if (e.key.toLowerCase() === "s") document.getElementById("btn-save").click();
+    else if (e.key === "ArrowUp") btnUp.click();
+    else if (e.key === "ArrowDown") btnDown.click();
+  });
+
+  init();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
