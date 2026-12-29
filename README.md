@@ -1,6 +1,6 @@
 # Scout Ant
 
-# ![Scout Ant Icon](icon.svg) Scout Ant
+![Scout Ant Icon](icon.svg) Scout Ant
 
 **Scout Ant** is a 4-color, look-ahead cellular automaton (`Post-Move LRFU`) that generates an endlessly expanding, non-periodic fractal structure from a single starting cell.
 
