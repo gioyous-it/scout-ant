@@ -1,4 +1,3 @@
-
 # Scout Ant — Algorithm Specification
 
 ## 1. Grid
@@ -7,21 +6,15 @@ The algorithm operates on an unbounded two-dimensional orthogonal grid.
 
 Each cell is identified by integer coordinates:
 
-\[
-(x,y)\in\mathbb{Z}^2
-\]
+(x, y) ∈ Z²
 
-Each cell contains a state \(G(x,y)\) belonging to:
+Each cell contains a state belonging to:
 
-\[
-G(x,y)\in\{0,1,2,3\}
-\]
+G(x, y) ∈ {0, 1, 2, 3}
 
 The initial state of every cell is:
 
-\[
-\forall(x,y)\in\mathbb{Z}^2,\quad G(x,y)=0
-\]
+For all (x, y) ∈ Z², G(x, y) = 0
 
 ## 2. Cell States
 
@@ -36,9 +29,7 @@ A cell's state advances cyclically whenever the ant occupies it at the beginning
 
 The transition function is:
 
-\[
-T(c)=(c+1)\bmod 4
-\]
+T(c) = (c + 1) mod 4
 
 ## 3. Ant State
 
@@ -46,37 +37,31 @@ The algorithm contains exactly one ant.
 
 Its state consists of:
 
-- Position \(P=(x,y)\), where \(x,y\in\mathbb{Z}\).
-- Direction \(\theta\in\{0,90,180,270\}\), measured in degrees clockwise from Up.
+- Position P = (x, y), where x, y ∈ Z.
+- Direction θ ∈ {0°, 90°, 180°, 270°}, measured in degrees clockwise from Up.
 
 The initial ant state is:
 
-\[
-P_0=(0,0)
-\]
+P₀ = (0, 0)
 
-\[
-\theta_0=0^\circ
-\]
+θ₀ = 0°
 
 ## 4. Direction and Movement
 
 The movement vector associated with each direction is:
 
-| Direction | \(\theta\) | \(D(\theta)\) |
+| Direction | θ | D(θ) |
 |---|---:|---|
-| Up | \(0^\circ\) | \((0,-1)\) |
-| Right | \(90^\circ\) | \((1,0)\) |
-| Down | \(180^\circ\) | \((0,1)\) |
-| Left | \(270^\circ\) | \((-1,0)\) |
+| Up | 0° | (0, -1) |
+| Right | 90° | (1, 0) |
+| Down | 180° | (0, 1) |
+| Left | 270° | (-1, 0) |
 
-Coordinates use the convention that positive \(x\) points right and positive \(y\) points down.
+Coordinates use the convention that positive x points right and positive y points down.
 
 Movement is defined as:
 
-\[
-P'=P+D(\theta)
-\]
+P' = P + D(θ)
 
 ## 5. Direction Transition
 
@@ -84,28 +69,23 @@ The direction change is determined exclusively by the state of the destination c
 
 | Destination state | Colour | Rotation |
 |---:|---|---:|
-| 0 | Red | \(-90^\circ\) |
-| 1 | Yellow | \(+90^\circ\) |
-| 2 | Green | \(0^\circ\) |
-| 3 | Blue | \(180^\circ\) |
+| 0 | Red | -90° |
+| 1 | Yellow | +90° |
+| 2 | Green | 0° |
+| 3 | Blue | 180° |
 
 Define the direction transition function:
 
-\[
-R(c)=
-\begin{cases}
--90^\circ & c=0\\
-+90^\circ & c=1\\
-0^\circ & c=2\\
-180^\circ & c=3
-\end{cases}
-\]
+R(c) =
+
+- -90° if c = 0
+- +90° if c = 1
+- 0° if c = 2
+- 180° if c = 3
 
 The resulting direction is:
 
-\[
-\theta'=(\theta+R(G(P')))\bmod 360^\circ
-\]
+θ' = (θ + R(G(P'))) mod 360°
 
 ## 6. Iteration
 
@@ -116,17 +96,13 @@ One iteration consists of the following operations, in the specified order:
 3. **Scout:** Read the state of the destination cell.
 4. **Turn:** Update the direction using the direction transition function.
 
-Formally, given the state \((G,P,\theta)\) before an iteration:
+Formally, given the state (G, P, θ) before an iteration:
 
-\[
-\begin{aligned}
-G' &= G\text{ with }G'(P)=(G(P)+1)\bmod 4\\
-P' &= P+D(\theta)\\
-\theta' &= (\theta+R(G'(P')))\bmod 360^\circ
-\end{aligned}
-\]
+- G' is the grid G with the state of P advanced by one modulo 4.
+- P' = P + D(θ)
+- θ' = (θ + R(G'(P'))) mod 360°
 
-The grid state \(G'\), position \(P'\), and direction \(\theta'\) become the input state of the next iteration.
+The grid state G', position P', and direction θ' become the input state of the next iteration.
 
 The destination cell is inspected after movement. Its state is not modified during the Scout or Turn operations.
 
@@ -134,12 +110,8 @@ The destination cell is inspected after movement. Its state is not modified duri
 
 The algorithm repeats the iteration indefinitely:
 
-\[
-(G_{n+1},P_{n+1},\theta_{n+1})
-=
-F(G_n,P_n,\theta_n)
-\]
+(Gₙ₊₁, Pₙ₊₁, θₙ₊₁) = F(Gₙ, Pₙ, θₙ)
 
-where \(F\) is the iteration transition defined in Section 6.
+where F is the iteration transition defined in Section 6.
 
 No termination condition, grid boundary, additional agent, or external input is defined by the algorithm.
