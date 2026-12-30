@@ -8,6 +8,9 @@
 ![Last Commit](https://img.shields.io/github/last-commit/gioyous-it/scout-ant?style=flat)
 ![Repo Size](https://img.shields.io/github/repo-size/gioyous-it/scout-ant?style=flat)
 
+(Scout Ant's Alghorithm Is completely defined at SHEET.md, Which Is In the Public Domain, and can be used to Recreate It by Yourself.)
+
+
 **Scout Ant** is a 4-color, look-ahead cellular automaton (`Post-Move LRFU`) that generates an endlessly expanding, non-periodic fractal structure from a single starting cell.
 
 **[▶ Launch Live Simulation](https://gioyous-it.github.io/scout-ant/)**
